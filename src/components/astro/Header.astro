@@ -88,7 +88,6 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
         checkLinks.map((link) => (
           <a
             href={link.href}
-            data-nav-check
             aria-current={!link.external && isActive(link.href) ? "page" : undefined}
             class:list={[
               "nav-link hover:text-black transition-colors tracking-tight",
@@ -312,7 +311,6 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
           checkLinks.map((link) => (
             <a
               href={link.href}
-              data-nav-check
               aria-current={!link.external && isActive(link.href) ? "page" : undefined}
               class:list={[
                 "flex items-center py-3.5 px-4 rounded-xl font-poppins font-semibold text-[15px] transition-colors min-h-[48px]",
@@ -500,6 +498,17 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
 </style>
 
 <script is:inline>
+  /*
+   * Menú del celular.
+   * - Los oyentes de `window` y `document` se registran UNA sola vez por documento (bandera en window). Con
+   *   ViewTransitions este script vuelve a correr en cada navegación y, en las páginas donde el encabezado no
+   *   persiste, se acumulaban sin cota (ronda Kimi 2, 9-dic-2026). Actúan sobre el menú VIGENTE (window.__beoMenu).
+   * - Los de los botones viven en sus nodos y se van con ellos.
+   * - Cómo se mantiene vigente window.__beoMenu (ronda Kimi 3): en las páginas SIN `transition:persist` el encabezado
+   *   llega nuevo, initMobileMenu (por este script o por astro:page-load) lo inicializa y apunta ahí; en las que SÍ
+   *   persisten el nodo es el mismo, el guard de `menuInit` lo salta y el puntero ya es el correcto. La prueba
+   *   «navegar entre páginas…» de tests/e2e/menu-y-redes.spec.ts cruza los dos casos.
+   */
   function initMobileMenu() {
     const menu = document.querySelector("[data-mobile-menu]");
     const panel = document.querySelector("[data-mobile-menu-panel]");
@@ -518,6 +527,7 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
       Array.from(panel.querySelectorAll(FOCUSABLE)).filter(
         (el) => !el.hasAttribute("disabled"),
       );
+    const seVe = (el) => !!el && el.isConnected && el.getClientRects().length > 0;
 
     const open = () => {
       lastFocused = document.activeElement;
@@ -528,26 +538,25 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
       toggle.setAttribute("aria-expanded", "true");
       document.body.style.overflow = "hidden";
       requestAnimationFrame(() => {
-        const focusables = getFocusable();
-        focusables[0]?.focus();
+        // Si se cerró antes de este cuadro (p. ej. la pantalla cruzó el corte), no se enfoca nada escondido.
+        if (!menu.classList.contains("is-open")) return;
+        getFocusable()[0]?.focus();
       });
     };
-    const close = () => {
+    // `restaurarFoco = false` cuando el cierre lo provoca el ancho de pantalla: la hamburguesa ya no se ve.
+    const close = (restaurarFoco = true) => {
       menu.classList.remove("is-open");
       menu.classList.add("invisible", "opacity-0");
       panel.classList.add("translate-x-full");
       menu.setAttribute("aria-hidden", "true");
       toggle.setAttribute("aria-expanded", "false");
       document.body.style.overflow = "";
-      if (lastFocused && typeof lastFocused.focus === "function")
+      if (restaurarFoco && seVe(lastFocused) && typeof lastFocused.focus === "function")
         lastFocused.focus();
+      lastFocused = null;
     };
 
-    toggle.addEventListener("click", open);
-    closeBtn?.addEventListener("click", close);
-    backdrop?.addEventListener("click", close);
-
-    document.addEventListener("keydown", (e) => {
+    const onKeydown = (e) => {
       if (!menu.classList.contains("is-open")) return;
       if (e.key === "Escape") {
         close();
@@ -565,7 +574,11 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
         e.preventDefault();
         first.focus();
       }
-    });
+    };
+
+    toggle.addEventListener("click", open);
+    closeBtn?.addEventListener("click", () => close());
+    backdrop?.addEventListener("click", () => close());
 
     menu.querySelectorAll("a[href]").forEach((a) => {
       a.addEventListener("click", () => {
@@ -578,8 +591,36 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
           close();
       });
     });
+
+    window.__beoMenu = { menu, toggle, close, onKeydown };
+  }
+
+  if (!window.__beoMenuGlobal) {
+    window.__beoMenuGlobal = true;
+
+    document.addEventListener("keydown", (e) => {
+      const m = window.__beoMenu;
+      if (m && m.menu.isConnected) m.onKeydown(e);
+    });
+
+    // Si el panel queda abierto cuando la hamburguesa deja de verse (desde xl, 1280 px: una tableta que gira), se
+    // cierra; si no, el bloqueo de desplazamiento se quedaba y la página quedaba congelada hasta recargar (ronda Kimi
+    // 1). Se pregunta al CSS si la hamburguesa se ve, en vez de repetir aquí el 1280: una sola fuente de verdad
+    // (ronda Kimi 2). `resize` existe en todos los navegadores.
+    let pendiente = false;
+    window.addEventListener("resize", () => {
+      if (pendiente) return;
+      pendiente = true;
+      requestAnimationFrame(() => {
+        pendiente = false;
+        const m = window.__beoMenu;
+        if (!m || !m.menu.isConnected || !m.menu.classList.contains("is-open")) return;
+        if (m.toggle.getClientRects().length === 0) m.close(false);
+      });
+    });
+
+    document.addEventListener("astro:page-load", initMobileMenu);
   }
 
   initMobileMenu();
-  document.addEventListener("astro:page-load", initMobileMenu);
 </script>

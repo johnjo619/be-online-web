@@ -125,6 +125,41 @@ test('al pasar de 1280 px con el panel abierto, el panel se cierra y la página 
   await expect(page.locator('[data-mobile-menu-toggle]')).toHaveAttribute('aria-expanded', 'false');
 });
 
+/*
+ * Ronda Kimi 2, objeción 1: con ViewTransitions el script del menú vuelve a correr en cada navegación; en las páginas
+ * donde el encabezado no persiste (legales, recarga, tienda…) cada vuelta agregaba otro oyente a `window`/`document`
+ * que nunca se quitaba. Se cuentan los oyentes del menú (los que mencionan `__beoMenu`) tras varias navegaciones.
+ */
+test('navegar entre páginas no acumula oyentes del menú', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __oyentesMenu: string[] };
+    w.__oyentesMenu = [];
+    const original = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (tipo: string, fn: unknown, ...resto: unknown[]) {
+      // Del menú: el de teclado (hoy delega a `onKeydown`; antes manejaba Escape ahí mismo) y el de ancho de pantalla.
+      const src = typeof fn === 'function' ? String(fn) : '';
+      if ((this === window || this === document) && /__beoMenu|onKeydown|"Escape"/.test(src)) {
+        w.__oyentesMenu.push(tipo);
+      }
+      // @ts-expect-error firma variable
+      return original.call(this, tipo, fn, ...resto);
+    };
+  });
+  await sinRed(page);
+  await page.goto('/aviso-de-privacidad/');
+  await page.evaluate(() => ((window as unknown as { __mismaPagina: boolean }).__mismaPagina = true));
+  for (const destino of ['/terminos-y-condiciones', '/aviso-de-privacidad', '/terminos-y-condiciones']) {
+    await page.locator(`footer a[href="${destino}"]`).first().click();
+    await page.waitForURL(`**${destino}**`);
+    await page.waitForTimeout(300);
+  }
+  // Fue navegación de ViewTransitions (el mismo documento), no recargas completas.
+  expect(await page.evaluate(() => (window as unknown as { __mismaPagina?: boolean }).__mismaPagina)).toBe(true);
+  const oyentes = await page.evaluate(() => (window as unknown as { __oyentesMenu: string[] }).__oyentesMenu);
+  expect(oyentes.filter((t) => t === 'resize')).toHaveLength(1);
+  expect(oyentes.filter((t) => t === 'keydown')).toHaveLength(1);
+});
+
 test.describe('redes en el pie', () => {
   /*
    * Ronda Kimi, objeción 2: la versión anterior de esta prueba se saltaba sola en cuanto había URLs. Ahora corre

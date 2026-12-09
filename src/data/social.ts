@@ -10,8 +10,10 @@ export interface SocialLink {
  * la dirección de su perfil (pedido de Be Online, 9-dic-2026: «añadir botones de redes a la página»).
  */
 export const socialLinks: SocialLink[] = [
-  { label: 'Facebook',  network: 'facebook',  href: '' },
-  { label: 'Instagram', network: 'instagram', href: '' },
+  // Las pasó el dueño el 9-dic-2026. Facebook: el enlace de compartir (facebook.com/share/1GFD2TJRzr) resuelve a este
+  // perfil («Be Online | Mexico City»); se guarda el destino sin parámetros de rastreo.
+  { label: 'Facebook',  network: 'facebook',  href: 'https://www.facebook.com/profile.php?id=100091762556683' },
+  { label: 'Instagram', network: 'instagram', href: 'https://www.instagram.com/beonline.mx/' },
   { label: 'TikTok',    network: 'tiktok',    href: '' },
   { label: 'YouTube',   network: 'youtube',   href: '' },
 ];

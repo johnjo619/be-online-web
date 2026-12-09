@@ -105,22 +105,48 @@ test.describe('celular (390 px)', () => {
   });
 });
 
+/*
+ * Ronda Kimi 9-dic-2026, objeción 1: el panel bloquea el desplazamiento (`body.style.overflow = 'hidden'`) y solo
+ * `close()` lo libera. Si la pantalla pasa de 1280 px con el panel abierto (tableta que gira), el CSS (`xl:hidden`)
+ * esconde panel y hamburguesa, pero el bloqueo seguía: página congelada hasta recargar.
+ */
+test('al pasar de 1280 px con el panel abierto, el panel se cierra y la página vuelve a desplazarse', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 1366 });
+  await sinRed(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Abrir menú' }).click();
+  await expect(page.getByRole('dialog', { name: 'Menú principal' })).toBeVisible();
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+
+  await page.setViewportSize({ width: 1366, height: 1024 });
+  await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('');
+  await expect(page.locator('[data-mobile-menu]')).not.toHaveClass(/is-open/);
+  await expect(page.locator('[data-mobile-menu]')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('[data-mobile-menu-toggle]')).toHaveAttribute('aria-expanded', 'false');
+});
+
 test.describe('redes en el pie', () => {
-  test('sin URLs oficiales no se pinta ningún botón de redes (nada de enlaces muertos)', async ({ page }) => {
-    test.skip(redesPublicadas().length > 0, 'ya hay redes con URL: lo cubre la prueba siguiente');
+  /*
+   * Ronda Kimi, objeción 2: la versión anterior de esta prueba se saltaba sola en cuanto había URLs. Ahora corre
+   * siempre, con o sin URLs: el pie pinta exactamente las redes que tienen URL, y ninguna sin ella.
+   */
+  test('el pie pinta exactamente las redes con URL; ni enlaces vacíos ni «#»', async ({ page }) => {
     await sinRed(page);
     await page.goto('/');
-    await expect(page.locator('footer [data-redes]')).toHaveCount(0);
-    await expect(page.locator('footer a[href="#"]')).toHaveCount(0);
+    const conUrl = redesPublicadas().map((r) => r.network);
+    const sinUrl = socialLinks.map((r) => r.network).filter((n) => !conUrl.includes(n));
+    await expect(page.locator('footer [data-redes]')).toHaveCount(conUrl.length > 0 ? 1 : 0);
+    await expect(page.locator('footer [data-red]')).toHaveCount(conUrl.length);
+    for (const n of conUrl) await expect(page.locator(`footer [data-red="${n}"]`)).toHaveCount(1);
+    for (const n of sinUrl) await expect(page.locator(`footer [data-red="${n}"]`)).toHaveCount(0);
+    await expect(page.locator('footer a[href="#"], footer a[href=""], footer a:not([href])')).toHaveCount(0);
   });
 
   test('con URLs, un botón por red, con nombre accesible, en otra pestaña y de 44 px', async ({ page }) => {
     const redes = redesPublicadas();
-    test.skip(redes.length === 0, 'faltan las URLs oficiales de las redes de Be Online');
+    test.skip(redes.length === 0, 'no hay redes con URL en src/data/social.ts');
     await sinRed(page);
     await page.goto('/');
-    const botones = page.locator('footer [data-redes] a');
-    await expect(botones).toHaveCount(redes.length);
     for (const red of redes) {
       const b = page.getByRole('link', { name: `Be Online en ${red.label}` });
       await expect(b).toHaveAttribute('href', red.href);
@@ -139,6 +165,9 @@ test.describe('redes en el pie', () => {
       { label: 'YouTube', network: 'youtube', href: 'http://youtube.com/@ejemplo' },
     ];
     expect(redesPublicadas(muestra).map((r) => r.network)).toEqual(['facebook']);
+    // Ronda Kimi, objeción 3: lo que se valida es lo que se pinta (sin espacios alrededor).
+    expect(redesPublicadas([{ label: 'Facebook', network: 'facebook', href: '  https://www.facebook.com/x  ' }]))
+      .toEqual([{ label: 'Facebook', network: 'facebook', href: 'https://www.facebook.com/x' }]);
     // Las cuatro redes de Be Online siguen declaradas (aunque hoy no tengan URL).
     expect(socialLinks.map((r) => r.network).sort()).toEqual(['facebook', 'instagram', 'tiktok', 'youtube']);
   });

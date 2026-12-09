@@ -18,8 +18,9 @@ export const socialLinks: SocialLink[] = [
   { label: 'YouTube',   network: 'youtube',   href: '' },
 ];
 
-/** Las redes que sí se pintan: las que tienen una URL https. */
+/** Las redes que sí se pintan: las que tienen una URL https. Devuelve la URL ya recortada: lo que se valida es lo
+ *  que se pinta. */
 export const redesPublicadas = (links: SocialLink[] = socialLinks): SocialLink[] =>
-  links.filter((r) => /^https:\/\/\S+$/.test(r.href.trim()));
+  links.map((r) => ({ ...r, href: r.href.trim() })).filter((r) => /^https:\/\/\S+$/.test(r.href));
 
 export const friendPandaText = '¿Quieres un amigo panda?';

@@ -1,5 +1,10 @@
 ---
 import logoBeOnline from "@/assets/images/logo_black.png";
+import NetworkIcon from "@/components/react/NetworkIcon";
+import { redesPublicadas } from "@/data/social";
+
+// Solo las redes con URL real (las demás no se pintan: un botón sin destino no sirve).
+const redes = redesPublicadas();
 // Enlaces de tiendas de aplicaciones
 const playStoreUrl =
   "https://play.google.com/store/apps/details?id=com.beonline.appbeonlinemx&hl=es_MX";
@@ -33,11 +38,40 @@ const appStoreUrl = "https://apps.apple.com/mx/app/be-online/id6761391096";
         >
           info@beonline.mx
         </a>
+
+        {
+          redes.length > 0 && (
+            <div class="mt-6" data-redes>
+              <h3 class="text-[#FFCD54] text-[11px] font-extrabold uppercase tracking-widest mb-3">
+                Síguenos
+              </h3>
+              <ul class="flex items-center gap-3">
+                {redes.map((red) => (
+                  <li>
+                    <a
+                      href={red.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Be Online en ${red.label}`}
+                      title={red.label}
+                      data-red={red.network}
+                      class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/10 text-white hover:bg-[#FFCD54] hover:text-[#142035] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FFCD54] transition-colors"
+                    >
+                      <NetworkIcon network={red.network} className="w-5 h-5" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )
+        }
       </div>
 
       <!-- COLUMNA DERECHA: Enlaces y Menús -->
+      <!-- Las cinco columnas no caben en una fila a 768 px (se salían 7 px de la pantalla): saltan de renglón
+           hasta 1024 px. -->
       <div
-        class="flex flex-wrap md:flex-nowrap gap-8 lg:gap-10 w-full lg:w-[65%] justify-start lg:justify-end"
+        class="flex flex-wrap lg:flex-nowrap gap-8 lg:gap-10 w-full lg:w-[65%] justify-start lg:justify-end"
       >
         <!-- APPS MÓVILES -->
         <div class="flex flex-col gap-3.5 min-w-[120px]">

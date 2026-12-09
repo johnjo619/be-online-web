@@ -10,11 +10,20 @@ const isActive = (href: string) => {
   return path === normalized;
 };
 
-/* Tabs replicados 1:1 desde ServiceSubNav.astro */
+/* Servicios: lo que se vende. Cobertura salió de aquí al primer nivel del menú
+   (pedido de Be Online, 9-dic-2026): junto con Compatibilidad es lo que alguien
+   revisa ANTES de comprar, y escondida en «Servicios» no la encontraban. */
 const serviceTabs = [
   { label: "Telefonía móvil", href: "/telefonia-movil/", icon: "phone" },
   { label: "Internet portátil", href: "/internet-portatil/", icon: "wifi" },
-  { label: "Cobertura", href: "/cobertura/", icon: "map" },
+];
+
+/* Primer nivel: ¿me llega la señal? y ¿mi celular sirve? El revisor de equipo
+   (IMEI/modelo) vive en el portal de port.beonline.mx, el mismo destino que ya
+   usa el pie. */
+const checkLinks = [
+  { label: "Cobertura", href: "/cobertura/", external: false },
+  { label: "Compatibilidad", href: "https://port.beonline.mx/", external: true },
 ];
 
 const servicesActive = serviceTabs.some((t) => isActive(t.href));
@@ -40,9 +49,12 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
       />
     </a>
 
+    <!-- El menú de escritorio sale desde 1280 px (xl); abajo, la hamburguesa. Con siete opciones no cabe en una línea
+         a 1024 px, y desde 768 px ya se partía en dos renglones con cinco (medido el 9-dic-2026). El botón y el
+         panel del celular usan el MISMO corte (xl:hidden): si cambias uno, cambia los tres. -->
     <nav
       class:list={[
-        "hidden md:flex items-center font-poppins font-medium text-gray-900",
+        "hidden xl:flex items-center font-poppins font-medium text-gray-900",
         compact ? "gap-6 text-sm" : "gap-9 text-base",
       ]}
     >
@@ -71,6 +83,22 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
           </svg>
         </button>
       </div>
+
+      {
+        checkLinks.map((link) => (
+          <a
+            href={link.href}
+            data-nav-check
+            aria-current={!link.external && isActive(link.href) ? "page" : undefined}
+            class:list={[
+              "nav-link hover:text-black transition-colors tracking-tight",
+              !link.external && isActive(link.href) && "text-black is-active",
+            ]}
+          >
+            {link.label}
+          </a>
+        ))
+      }
 
       <a
         href="/contrata/"
@@ -125,7 +153,7 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
         aria-label="Abrir menú"
         aria-expanded="false"
         aria-controls="mobile-menu"
-        class="md:hidden inline-flex items-center justify-center w-11 h-11 rounded-lg bg-white/20 text-gray-900 hover:bg-white/40 active:bg-white/50 transition-colors flex-shrink-0 border border-gray-800/10"
+        class="xl:hidden inline-flex items-center justify-center w-11 h-11 rounded-lg bg-white/20 text-gray-900 hover:bg-white/40 active:bg-white/50 transition-colors flex-shrink-0 border border-gray-800/10"
       >
         <svg
           class="w-6 h-6"
@@ -148,7 +176,7 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
     id="mobile-menu"
     data-mobile-menu
     aria-hidden="true"
-    class="md:hidden fixed inset-0 z-[80] invisible opacity-0 transition-opacity duration-300"
+    class="xl:hidden fixed inset-0 z-[80] invisible opacity-0 transition-opacity duration-300"
   >
     <div
       data-mobile-menu-backdrop
@@ -166,11 +194,10 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
       <div
         class="flex items-center justify-between px-5 py-4 border-b border-gray-800/10 bg-[#FFCD54]"
       >
+        {/* El mismo logo del encabezado: `/logo-be-online.png` nunca existió en public/ y en vivo daba 404. */}
         <img
-          src="/logo-be-online.png"
+          src={logo.src}
           alt="Be Online"
-          width="160"
-          height="46"
           class="h-8 w-auto"
         />
         <button
@@ -280,6 +307,24 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
             }
           </ul>
         </details>
+
+        {
+          checkLinks.map((link) => (
+            <a
+              href={link.href}
+              data-nav-check
+              aria-current={!link.external && isActive(link.href) ? "page" : undefined}
+              class:list={[
+                "flex items-center py-3.5 px-4 rounded-xl font-poppins font-semibold text-[15px] transition-colors min-h-[48px]",
+                !link.external && isActive(link.href)
+                  ? "text-black bg-black/5"
+                  : "text-gray-900 hover:bg-white/20",
+              ]}
+            >
+              {link.label}
+            </a>
+          ))
+        }
 
         <a
           href="/contrata/"

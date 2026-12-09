@@ -128,17 +128,22 @@ test('al pasar de 1280 px con el panel abierto, el panel se cierra y la página 
 /*
  * Ronda Kimi 2, objeción 1: con ViewTransitions el script del menú vuelve a correr en cada navegación; en las páginas
  * donde el encabezado no persiste (legales, recarga, tienda…) cada vuelta agregaba otro oyente a `window`/`document`
- * que nunca se quitaba. Se cuentan los oyentes del menú (los que mencionan `__beoMenu`) tras varias navegaciones.
+ * que nunca se quitaba. Ronda Kimi 3: además de contar oyentes, se comprueba que los globales siguen manejando el menú
+ * VIGENTE (Escape lo cierra y libera el desplazamiento) tras pasar por páginas con y sin `transition:persist`, y cada
+ * paso espera a que la navegación termine (astro:page-load) en vez de un tiempo fijo.
  */
-test('navegar entre páginas no acumula oyentes del menú', async ({ page }) => {
+test('navegar entre páginas no acumula oyentes del menú y Escape sigue cerrando el menú vigente', async ({ page }) => {
+  type Ventana = { __oyentesMenu: string[]; __cargas: number; __mismaPagina?: boolean; __beoMenu?: { menu: Element } };
+  await page.setViewportSize({ width: 1024, height: 900 });
   await page.addInitScript(() => {
-    const w = window as unknown as { __oyentesMenu: string[] };
+    const w = window as unknown as Ventana;
     w.__oyentesMenu = [];
+    w.__cargas = 0;
+    document.addEventListener('astro:page-load', () => { w.__cargas += 1; });
     const original = EventTarget.prototype.addEventListener;
     EventTarget.prototype.addEventListener = function (tipo: string, fn: unknown, ...resto: unknown[]) {
-      // Del menú: el de teclado (hoy delega a `onKeydown`; antes manejaba Escape ahí mismo) y el de ancho de pantalla.
-      const src = typeof fn === 'function' ? String(fn) : '';
-      if ((this === window || this === document) && /__beoMenu|onKeydown|"Escape"/.test(src)) {
+      // Marca propia del script del menú: sus oyentes globales leen `window.__beoMenu`.
+      if ((this === window || this === document) && typeof fn === 'function' && String(fn).includes('__beoMenu')) {
         w.__oyentesMenu.push(tipo);
       }
       // @ts-expect-error firma variable
@@ -147,15 +152,47 @@ test('navegar entre páginas no acumula oyentes del menú', async ({ page }) => 
   });
   await sinRed(page);
   await page.goto('/aviso-de-privacidad/');
-  await page.evaluate(() => ((window as unknown as { __mismaPagina: boolean }).__mismaPagina = true));
-  for (const destino of ['/terminos-y-condiciones', '/aviso-de-privacidad', '/terminos-y-condiciones']) {
-    await page.locator(`footer a[href="${destino}"]`).first().click();
+  await page.evaluate(() => ((window as unknown as Ventana).__mismaPagina = true));
+
+  const cargas = () => page.evaluate(() => (window as unknown as Ventana).__cargas);
+  const menuVigente = () => page.evaluate(() => {
+    const m = (window as unknown as Ventana).__beoMenu?.menu;
+    return !!m && m.isConnected && m === document.querySelector('[data-mobile-menu]');
+  });
+  const navegar = async (clic: () => Promise<void>, destino: string) => {
+    const antes = await cargas();
+    await clic();
     await page.waitForURL(`**${destino}**`);
-    await page.waitForTimeout(300);
-  }
+    await expect.poll(cargas).toBeGreaterThan(antes);
+    await expect.poll(menuVigente).toBe(true);
+  };
+  const abrirMenu = async () => {
+    await page.getByRole('button', { name: 'Abrir menú' }).click();
+    await expect(page.getByRole('dialog', { name: 'Menú principal' })).toBeVisible();
+  };
+
+  // Sin persistir el encabezado: legales ↔ legales.
+  await navegar(() => page.locator('footer a[href="/terminos-y-condiciones"]').first().click(), '/terminos-y-condiciones');
+  await navegar(() => page.locator('footer a[href="/aviso-de-privacidad"]').first().click(), '/aviso-de-privacidad');
+  // De una sin persistir a la portada (que sí persiste), y de ahí a Cobertura desde el propio menú.
+  await navegar(() => page.locator('header a[href="/"]').first().click(), '/');
+  await abrirMenu();
+  await navegar(
+    () => page.getByRole('dialog', { name: 'Menú principal' }).getByRole('link', { name: 'Cobertura', exact: true }).click(),
+    '/cobertura/',
+  );
+
   // Fue navegación de ViewTransitions (el mismo documento), no recargas completas.
-  expect(await page.evaluate(() => (window as unknown as { __mismaPagina?: boolean }).__mismaPagina)).toBe(true);
-  const oyentes = await page.evaluate(() => (window as unknown as { __oyentesMenu: string[] }).__oyentesMenu);
+  expect(await page.evaluate(() => (window as unknown as Ventana).__mismaPagina)).toBe(true);
+
+  // Los globales siguen funcionando sobre el menú vigente: Escape lo cierra y libera el desplazamiento.
+  await abrirMenu();
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-mobile-menu]')).not.toHaveClass(/is-open/);
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+
+  const oyentes = await page.evaluate(() => (window as unknown as Ventana).__oyentesMenu);
   expect(oyentes.filter((t) => t === 'resize')).toHaveLength(1);
   expect(oyentes.filter((t) => t === 'keydown')).toHaveLength(1);
 });

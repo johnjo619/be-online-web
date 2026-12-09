@@ -504,6 +504,10 @@ const pageHasSubNav = false; // Always render the services flyout since ServiceS
    *   ViewTransitions este script vuelve a correr en cada navegación y, en las páginas donde el encabezado no
    *   persiste, se acumulaban sin cota (ronda Kimi 2, 9-dic-2026). Actúan sobre el menú VIGENTE (window.__beoMenu).
    * - Los de los botones viven en sus nodos y se van con ellos.
+   * - Cómo se mantiene vigente window.__beoMenu (ronda Kimi 3): en las páginas SIN `transition:persist` el encabezado
+   *   llega nuevo, initMobileMenu (por este script o por astro:page-load) lo inicializa y apunta ahí; en las que SÍ
+   *   persisten el nodo es el mismo, el guard de `menuInit` lo salta y el puntero ya es el correcto. La prueba
+   *   «navegar entre páginas…» de tests/e2e/menu-y-redes.spec.ts cruza los dos casos.
    */
   function initMobileMenu() {
     const menu = document.querySelector("[data-mobile-menu]");
